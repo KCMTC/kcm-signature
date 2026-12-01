@@ -329,39 +329,74 @@
   <script>
     const SUPABASE_URL = "https://hfylasnioaiopogoefzy.supabase.co";
     const SUPABASE_KEY = "sb_publishable_mvazV5FACWHVv5Qw0eZIbA_0GF_3MiL";
+    const SUPA_HEADERS = { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' };
 
     const urlParams = new URLSearchParams(window.location.search);
     const sessionId = urlParams.get('session');
 
     document.getElementById('lbl-date').innerText = new Date().toLocaleDateString('fr-FR');
 
+    // Lecture de la session par identifiant exact (fonction kcm_lire_session).
+    // Si la fonction n'existe pas encore (HTTP 404), ancien accès direct.
+    async function lireSession(id) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/kcm_lire_session`, {
+        method: 'POST',
+        headers: SUPA_HEADERS,
+        body: JSON.stringify({ p_session_id: id })
+      });
+      if (res.ok) return await res.json();
+      if (res.status !== 404) return [];
+      const resAncien = await fetch(`${SUPABASE_URL}/rest/v1/sessions?session_id=eq.${encodeURIComponent(id)}&select=*`, {
+        headers: { 'apikey': SUPABASE_KEY }
+      });
+      return resAncien.ok ? await resAncien.json() : [];
+    }
+
+    // Dépôt de la signature (fonction kcm_deposer_signature), avec le même
+    // repli sur l'ancien accès direct si la fonction n'existe pas encore.
+    async function deposerSignature(id, b64) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/kcm_deposer_signature`, {
+        method: 'POST',
+        headers: SUPA_HEADERS,
+        body: JSON.stringify({ p_session_id: id, p_image_data: b64 })
+      });
+      if (res.ok) return (await res.json()) === true;
+      if (res.status !== 404) return false;
+      const resAncien = await fetch(`${SUPABASE_URL}/rest/v1/signatures`, {
+        method: 'POST',
+        headers: { ...SUPA_HEADERS, 'Prefer': 'resolution=merge-duplicates' },
+        body: JSON.stringify({ session_id: id, image_data: b64 })
+      });
+      return resAncien.ok;
+    }
+
+    function ajouterLigne(parent, classe, texte) {
+      const div = document.createElement('div');
+      div.className = classe;
+      div.innerText = texte;
+      parent.appendChild(div);
+    }
+
     async function chargerContratDepuisSupabase() {
       if (!sessionId) return;
       try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/sessions?session_id=eq.${encodeURIComponent(sessionId)}&select=*`, {
-          headers: { 'apikey': SUPABASE_KEY }
-        });
-        const rows = await res.json();
+        const rows = await lireSession(sessionId);
         if (rows && rows.length > 0) {
           const d = rows[0];
 
           // Affichage dynamique fidèle des lignes du bloc Adhérent
+          // (construction par innerText uniquement : aucun HTML interprété)
           const adhBox = document.getElementById('adh-content');
+          adhBox.innerHTML = '';
           if (d.lignes_adherent) {
             const lines = d.lignes_adherent.split('\n').filter(Boolean);
-            adhBox.innerHTML = '';
             lines.forEach((line, index) => {
-              const div = document.createElement('div');
-              div.className = (index === 0) ? 'adh-name' : 'adh-line';
-              div.innerText = line;
-              adhBox.appendChild(div);
+              ajouterLigne(adhBox, (index === 0) ? 'adh-name' : 'adh-line', line);
             });
           } else {
-            adhBox.innerHTML = `
-              <div class="adh-name">${d.nom_adherent || 'Adhérent'}</div>
-              <div class="adh-line">Téléphone : ${d.tel_adherent || 'Non renseigné'}</div>
-              <div class="adh-line">Email : ${d.email_adherent || 'Non renseigné'}</div>
-            `;
+            ajouterLigne(adhBox, 'adh-name', d.nom_adherent || 'Adhérent');
+            ajouterLigne(adhBox, 'adh-line', 'Téléphone : ' + (d.tel_adherent || 'Non renseigné'));
+            ajouterLigne(adhBox, 'adh-line', 'Email : ' + (d.email_adherent || 'Non renseigné'));
           }
 
           document.getElementById('lbl-effet').innerText = d.date_effet || '-';
@@ -422,20 +457,8 @@
         tempCanvas.getContext('2d').drawImage(canvas, 0, 0, tempCanvas.width, tempCanvas.height);
         const b64 = tempCanvas.toDataURL("image/png");
 
-        const response = await fetch(`${SUPABASE_URL}/rest/v1/signatures`, {
-          method: 'POST',
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Content-Type': 'application/json',
-            'Prefer': 'resolution=merge-duplicates'
-          },
-          body: JSON.stringify({
-            session_id: sessionId,
-            image_data: b64
-          })
-        });
-
-        if (!response.ok) throw new Error("Erreur de transmission");
+        const ok = await deposerSignature(sessionId, b64);
+        if (!ok) throw new Error("Erreur de transmission");
 
         document.getElementById('form-container').style.display = 'none';
         document.getElementById('success-view').style.display = 'block';
