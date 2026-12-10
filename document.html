@@ -40,17 +40,17 @@
   <div id="message">Chargement du document…</div>
 
   <form id="formulaire" novalidate hidden>
+    <h1 id="titre-document"></h1>
+    <div class="bloc">
+      <h2 id="titre-signataire">Personne qui signe</h2>
+      <label class="champ">Nom<input id="tuteur-nom" autocomplete="family-name" maxlength="40"></label>
+      <label class="champ">Prénom<input id="tuteur-prenom" autocomplete="given-name" maxlength="40"></label>
+      <label class="champ">Téléphone<input id="tuteur-tel" type="tel" autocomplete="tel" maxlength="20"></label>
+      <label class="champ">Email<input id="tuteur-email" type="email" autocomplete="email" maxlength="60"></label>
+    </div>
 
     <!-- AUTORISATION PARENTALE -->
     <div data-doc="parentale" hidden>
-      <h1>Autorisation parentale pour adhérent mineur</h1>
-      <div class="bloc">
-        <h2>Représentant légal</h2>
-        <label class="champ">Nom<input id="tuteur-nom" autocomplete="family-name" maxlength="40"></label>
-        <label class="champ">Prénom<input id="tuteur-prenom" autocomplete="given-name" maxlength="40"></label>
-        <label class="champ">Téléphone<input id="tuteur-tel" type="tel" autocomplete="tel" maxlength="20"></label>
-        <label class="champ">Email<input id="tuteur-email" type="email" autocomplete="email" maxlength="60"></label>
-      </div>
       <div class="bloc">
         <p>Représentant légal du mineur : <strong id="mineur"></strong></p>
         <p>Autorise par la présente mon enfant à pratiquer les activités sportives proposées par les clubs KEEP COOL, notamment le renforcement musculaire, le cardio-training, les cours de gymnastique, de biking et de marche, ainsi que le sauna.</p>
@@ -65,7 +65,6 @@
 
     <!-- MANDAT DE PRÉLÈVEMENT -->
     <div data-doc="mandat" hidden>
-      <h1>Mandat de prélèvement SEPA</h1>
       <div class="bloc">
         <p>J'autorise KEEP COOL à envoyer des instructions à ma banque pour débiter mon compte, et ma banque à débiter mon compte conformément aux instructions de KEEP COOL. Je bénéficie du droit d'être remboursé par ma banque si ma demande est introduite dans un délai de huit semaines suivant la date du débit.</p>
         <p><em>Vos droits concernants le présent mandat sont expliqués dans un document disponible auprès de votre banque.</em></p>
@@ -150,10 +149,11 @@
       if (!d) return afficherMessage('Ce lien n\'est plus valable : le document est déjà signé ou le lien a expiré. Contactez votre club.');
 
       document.querySelector(`[data-doc="${type}"]`).hidden = false;
+      $('titre-document').innerText = type === 'parentale' ? 'Autorisation parentale pour adhérent mineur' : 'Mandat de prélèvement SEPA';
       // innerText / value uniquement : aucun HTML interprété.
       if (type === 'parentale') {
         $('mineur').innerText = d.nom_adherent || '';
-        $('tuteur-email').value = d.email_adherent || '';
+        $('titre-signataire').innerText = 'Représentant légal';
         $('texte-accord').innerText = 'J\'ai lu et j\'accepte cette autorisation parentale.';
       } else {
         $('titulaire').innerText = d.nom_adherent || '-';
@@ -162,6 +162,7 @@
         $('creancier').innerText = d.lignes_adherent || '-';
         $('texte-accord').innerText = 'J\'ai lu et j\'accepte ce mandat de prélèvement.';
       }
+      $('tuteur-email').value = d.email_adherent || '';
       $('ville').innerText = villeDuClub(d.nom_club);
       $('jour').innerText = new Date().toLocaleDateString('fr-FR');
 
@@ -181,13 +182,10 @@
 
     $('formulaire').onsubmit = async (evenement) => {
       evenement.preventDefault();
-      let tuteur = null;
-      if (type === 'parentale') {
-        tuteur = lireTuteur();
-        if (!tuteur.nom || !tuteur.prenom) return alert('Veuillez indiquer votre nom et votre prénom.');
-        if (tuteur.tel.replace(/\D/g, '').length < 10) return alert('Veuillez indiquer un numéro de téléphone valide.');
-        if (!/^\S+@\S+\.\S+$/.test(tuteur.email)) return alert('Veuillez indiquer une adresse email valide.');
-      }
+      const tuteur = lireTuteur();
+      if (!tuteur.nom || !tuteur.prenom) return alert('Veuillez indiquer votre nom et votre prénom.');
+      if (tuteur.tel.replace(/\D/g, '').length < 10) return alert('Veuillez indiquer un numéro de téléphone valide.');
+      if (!/^\S+@\S+\.\S+$/.test(tuteur.email)) return alert('Veuillez indiquer une adresse email valide.');
       if (!$('accord').checked) return alert('Veuillez cocher la case d\'acceptation.');
       if (pad.isEmpty()) return alert('Veuillez apposer votre signature dans le cadre.');
 
